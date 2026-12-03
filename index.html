@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MySocial</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, Roboto, Arial, sans-serif;
+    background: #f0f2f5; color: #1c1e21;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: #1877f2; color: #fff;
+    padding: 14px 16px; font-size: 20px; font-weight: bold;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  header input {
+    width: 130px; padding: 6px 8px; border: none; border-radius: 6px; font-size: 14px;
+  }
+  .container { max-width: 600px; margin: 0 auto; padding: 12px; }
+  .card {
+    background: #fff; border-radius: 10px; padding: 14px;
+    margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  }
+  textarea {
+    width: 100%; min-height: 80px; border: 1px solid #ddd; border-radius: 8px;
+    padding: 10px; font-size: 16px; resize: vertical; font-family: inherit;
+  }
+  button {
+    background: #1877f2; color: #fff; border: none; border-radius: 6px;
+    padding: 8px 14px; font-size: 14px; cursor: pointer;
+  }
+  button.light { background: #e4e6eb; color: #1c1e21; }
+  button.liked { background: #e7f3ff; color: #1877f2; }
+  .post-head { display: flex; justify-content: space-between; font-size: 13px; color: #65676b; margin-bottom: 8px; }
+  .post-author { font-weight: bold; color: #1c1e21; font-size: 15px; }
+  .post-text { font-size: 16px; line-height: 1.4; white-space: pre-wrap; word-wrap: break-word; margin-bottom: 10px; }
+  .actions { display: flex; gap: 8px; border-top: 1px solid #eee; padding-top: 8px; }
+  .comments { margin-top: 10px; border-top: 1px solid #eee; padding-top: 8px; }
+  .comment { background: #f0f2f5; border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; font-size: 14px; }
+  .comment b { font-size: 13px; }
+  .comment-form { display: flex; gap: 6px; margin-top: 6px; }
+  .comment-form input {
+    flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 16px; font-size: 14px;
+  }
+  .empty { text-align: center; color: #65676b; padding: 30px 10px; }
+  .muted { color: #65676b; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span>MySocial</span>
+  <input id="profileName" placeholder="Mee peru" maxlength="20">
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <textarea id="postText" placeholder="Em anukuntunnaru?" maxlength="500"></textarea>
+    <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+      <button id="postBtn">Post</button>
+    </div>
+  </div>
+
+  <div id="feed"></div>
+
+</div>
+
+<script>
+  const POSTS_KEY = "mysocial_posts_v1";
+  const PROFILE_KEY = "mysocial_profile_v1";
+  const ME_KEY = "mysocial_me_v1";
+
+  let posts = [];
+  let myId = null;
+
+  function load() {
+    try {
+      posts = JSON.parse(localStorage.getItem(POSTS_KEY)) || [];
+    } catch (e) { posts = []; }
+    myId = localStorage.getItem(ME_KEY);
+    if (!myId) {
+      myId = "u_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
+      localStorage.setItem(ME_KEY, myId);
+    }
+    document.getElementById("profileName").value = localStorage.getItem(PROFILE_KEY) || "";
+  }
+
+  function save() {
+    localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function timeAgo(ts) {
+    const diff = Math.floor((Date.now() - ts) / 1000);
+    if (diff < 60) return "ippude";
+    if (diff < 3600) return Math.floor(diff / 60) + " min kritam";
+    if (diff < 86400) return Math.floor(diff / 3600) + " gantala kritam";
+    return new Date(ts).toLocaleDateString();
+  }
+
+  function getName() {
+    return (document.getElementById("profileName").value || "").trim() || "Anonymous";
+  }
+
+  document.getElementById("profileName").addEventListener("change", (e) => {
+    localStorage.setItem(PROFILE_KEY, e.target.value.trim());
+    render();
+  });
+
+  document.getElementById("postBtn").addEventListener("click", () => {
+    const textEl = document.getElementById("postText");
+    const text = textEl.value.trim();
+    if (!text) return;
+    posts.unshift({
+      id: "p_" + Date.now(),
+      authorId: myId,
+      author: getName(),
+      text: text,
+      time: Date.now(),
+      likes: [],
+      comments: []
+    });
+    save();
+    textEl.value = "";
+    render();
+  });
+
+  function toggleLike(postId) {
+    const post = posts.find(p => p.id === postId);
+    if (!post) return;
+    const idx = post.likes.indexOf(myId);
+    if (idx >= 0) post.likes.splice(idx, 1);
+    else post.likes.push(myId);
+    save();
+    render();
+  }
+
+  function deletePost(postId) {
+    if (!confirm("Ee post ni delete cheyyala?")) return;
+    posts = posts.filter(p => p.id !== postId);
+    save();
+    render();
+  }
+
+  function addComment(postId, input) {
+    const text = input.value.trim();
+    if (!text) return;
+    const post = posts.find(p => p.id === postId);
+    if (!post) return;
+    post.comments.push({ author: getName(), text: text, time: Date.now() });
+    save();
+    render();
+  }
+
+  function render() {
+    const feed = document.getElementById("feed");
+    if (posts.length === 0) {
+      feed.innerHTML = '<div class="empty">Inka posts levu. Modati post cheyandi!</div>';
+      return;
+    }
+
+    feed.innerHTML = posts.map(post => {
+      const liked = post.likes.includes(myId);
+      const commentsHtml = post.comments.map(c =>
+        `<div class="comment"><b>${escapeHtml(c.author)}</b><br>${escapeHtml(c.text)}</div>`
+      ).join("");
+
+      return `
+        <div class="card">
+          <div class="post-head">
+            <span class="post-author">${escapeHtml(post.author)}</span>
+            <span>${timeAgo(post.time)}</span>
+          </div>
+          <div class="post-text">${escapeHtml(post.text)}</div>
+          <div class="actions">
+            <button class="light ${liked ? 'liked' : ''}" onclick="toggleLike('${post.id}')">
+              ${liked ? '❤️' : '🤍'} ${post.likes.length}
+            </button>
+            <span class="muted" style="align-self:center;">💬 ${post.comments.length}</span>
+            ${post.authorId === myId
+              ? `<button class="light" style="margin-left:auto;" onclick="deletePost('${post.id}')">Delete</button>`
+              : ''}
+          </div>
+          <div class="comments">
+            ${commentsHtml}
+            <div class="comment-form">
+              <input id="c_${post.id}" placeholder="Comment rayandi..." maxlength="200">
+              <button onclick="addComment('${post.id}', document.getElementById('c_${post.id}'))">Send</button>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  load();
+  render();
+</script>
+</body>
+</html>
